@@ -3,6 +3,7 @@
 import { useState, FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { API_BASE } from '@/lib/config';
+import { saveToken } from '@/lib/auth'; // ⚠️ Make sure this import path is correct!
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -22,13 +23,17 @@ export default function LoginPage() {
     setLoading(true);
 
     try {
-      const res = await fetch(`${API_BASE}/login`, {
+      console.log("1. Sending request to:", `${API_BASE}/auth/login`);
+
+      const res = await fetch(`${API_BASE}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username, password }),
       });
 
       const data = await res.json();
+      console.log("2. Backend Response:", data); // Check your console to see what the backend sent!
+
       setLoading(false);
 
       if (!res.ok) {
@@ -36,18 +41,30 @@ export default function LoginPage() {
         return;
       }
 
-      
-      const validToken = data.token || data.accessToken || data.access_token;
+      // NestJS usually returns 'access_token'. We check all possibilities.
+      const validToken = data.access_token || data.accessToken || data.token;
 
       if (!validToken) {
-        setError("Login successful, but token is missing.");
+        console.error("3. Token missing in response!", data);
+        setError("Login successful, but no token received.");
         return;
       }
 
-      localStorage.setItem('token', validToken);
-      router.push('/dashboard');
+      console.log("3. Token found:", validToken);
+
+      // 👇 THIS IS THE KEY FIX
+      // We use saveToken() to ensure it is saved as "accessToken"
+      saveToken(validToken); 
+      
+      console.log("4. Token saved. Redirecting...");
+      
+      // Small delay to ensure LocalStorage is set before redirecting
+      setTimeout(() => {
+        router.push('/dashboard');
+      }, 100);
 
     } catch (err) {
+      console.error("Login Error:", err);
       setLoading(false);
       setError("Server connection failed.");
     }
@@ -95,11 +112,6 @@ export default function LoginPage() {
             </Button>
           </form>
         </CardContent>
-        <CardFooter className="flex justify-center">
-          <Button variant="link" onClick={() => router.push('/register')} className="text-sm text-slate-600">
-            Don't have an account? Sign up
-          </Button>
-        </CardFooter>
       </Card>
     </div>
   );
